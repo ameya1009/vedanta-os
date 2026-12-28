@@ -1,4 +1,4 @@
-# Vedanta OS
+﻿# Vedanta OS
 
 Local-first AI Knowledge & Agent OS core (architected with reference to **Open WebUI**, **Dify**, and **RAGFlow**).
 
@@ -10,3 +10,6 @@ Local-first AI Knowledge & Agent OS core (architected with reference to **Open W
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+> **Live Deployment:** [https://vedanta-os.vercel.app](https://vedanta-os.vercel.app)
+
