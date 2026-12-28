@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -147,3 +148,37 @@ class KnowledgeIndex:
             "answer": engine.generate(query, citations),
             "citations": [c.__dict__ for c in citations],
         }
+
+    def save_index(self, path: str | Path) -> None:
+        """Atomically persist indexed chunks to JSON for durability across restarts."""
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(target.suffix + ".tmp")
+        tmp.write_text(json.dumps([asdict(c) for c in self.chunks], indent=2), encoding="utf-8")
+        tmp.replace(target)
+
+    def load_index(self, path: str | Path) -> int:
+        """Load persisted chunks into the BM25 index; returns number of chunks loaded."""
+        target = Path(path)
+        if not target.exists():
+            return 0
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        self.chunks.clear()
+        self._tfs.clear()
+        self._lengths.clear()
+        self._df.clear()
+        for item in raw:
+            ch = Chunk(
+                source=str(item["source"]),
+                heading=str(item["heading"]),
+                index=int(item["index"]),
+                text=str(item["text"]),
+            )
+            toks = tokenize(ch.text)
+            tf = Counter(toks)
+            self.chunks.append(ch)
+            self._tfs.append(tf)
+            self._lengths.append(len(toks))
+            for term in tf:
+                self._df[term] += 1
+        return len(self.chunks)

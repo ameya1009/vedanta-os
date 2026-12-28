@@ -11,12 +11,16 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from .engine import KnowledgeIndex
 
 MAX_JSON_BYTES = 1024 * 1024  # 1 MB
+_INDEX_PATH = os.environ.get("INDEX_PATH", "").strip()
 _INDEX = KnowledgeIndex()
-_INDEX.add_document(
-    "docs/architecture.md",
-    "# Security Model\nVedanta OS uses local-first BM25 retrieval with deterministic offline extractive fallback and path-traversal guards.\n"
-    "# Ingestion Policy\nOnly .md and .txt documents up to 1 MB are accepted during directory ingestion.\n",
-)
+if _INDEX_PATH and os.path.exists(_INDEX_PATH):
+    _INDEX.load_index(_INDEX_PATH)
+else:
+    _INDEX.add_document(
+        "docs/architecture.md",
+        "# Security Model\nVedanta OS uses local-first BM25 retrieval with deterministic offline extractive fallback and path-traversal guards.\n"
+        "# Ingestion Policy\nOnly .md and .txt documents up to 1 MB are accepted during directory ingestion.\n",
+    )
 
 
 def _configured_api_keys() -> list[str]:
@@ -100,6 +104,8 @@ class VedantaHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "source_and_content_required"}, req_id)
                 return
             added = _INDEX.add_document(source, content)
+            if _INDEX_PATH:
+                _INDEX.save_index(_INDEX_PATH)
             self._send_json(201, {"source": source, "chunks_added": added, "total_chunks": len(_INDEX.chunks)}, req_id)
             return
         if path == "/api/v1/query":

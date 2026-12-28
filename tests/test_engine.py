@@ -36,6 +36,19 @@ class TestVedantaOS(unittest.TestCase):
             hits = idx.search("dependencies")
             self.assertEqual(hits[0].source, "guide.md")
 
+    def test_save_and_load_index_persistence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            idx_path = Path(tmp) / "index.json"
+            idx = KnowledgeIndex()
+            idx.add_document("docs/ops.md", "# Backup\nSnapshots run nightly with SHA-256 verification.")
+            idx.save_index(idx_path)
+
+            reloaded = KnowledgeIndex()
+            loaded = reloaded.load_index(idx_path)
+            self.assertGreaterEqual(loaded, 1)
+            hits = reloaded.search("nightly snapshots")
+            self.assertEqual(hits[0].source, "docs/ops.md")
+
 
 if __name__ == "__main__":
     unittest.main()
