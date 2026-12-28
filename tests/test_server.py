@@ -45,9 +45,49 @@ class TestVedantaServer(unittest.TestCase):
         )
         with self.opener.open(query_req) as resp:
             self.assertEqual(resp.status, 200)
+            self.assertTrue(resp.headers.get("X-Request-Id"))
             body = json.loads(resp.read())
             self.assertGreaterEqual(len(body["citations"]), 1)
             self.assertEqual(body["citations"][0]["source"], "docs/policy.md")
+
+    def test_readyz_and_api_key_enforcement(self):
+        import os
+        import urllib.error
+
+        with self.opener.open(f"http://127.0.0.1:{self.port}/readyz") as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Referrer-Policy"), "no-referrer")
+            data = json.loads(resp.read())
+            self.assertEqual(data["status"], "ready")
+            self.assertGreaterEqual(data["chunks"], 1)
+
+        prev = os.environ.get("API_KEYS")
+        os.environ["API_KEYS"] = "vedanta-secret-456"
+        try:
+            bad = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/api/v1/query",
+                data=json.dumps({"query": "security model"}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                self.opener.open(bad)
+            self.assertEqual(ctx.exception.code, 401)
+            ctx.exception.close()
+
+            good = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/api/v1/query",
+                data=json.dumps({"query": "path traversal"}).encode(),
+                headers={"Content-Type": "application/json", "X-API-Key": "vedanta-secret-456"},
+                method="POST",
+            )
+            with self.opener.open(good) as resp:
+                self.assertEqual(resp.status, 200)
+        finally:
+            if prev is None:
+                os.environ.pop("API_KEYS", None)
+            else:
+                os.environ["API_KEYS"] = prev
 
 
 if __name__ == "__main__":
